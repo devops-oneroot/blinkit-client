@@ -5,17 +5,19 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem("token");
-  return { 
-    "Authorization": token ? `Bearer ${token}` : "",
-    "ngrok-skip-browser-warning": "true", 
-    "Content-Type": "application/json"
+  return {
+    Authorization: token ? `Bearer ${token}` : "",
+    "ngrok-skip-browser-warning": "true",
+    "Content-Type": "application/json",
   };
 };
 
 export const api = {
   login: async (username, password) => {
     if (!API_BASE_URL) {
-      console.error("API_BASE_URL is not set. Please configure NEXT_PUBLIC_API_BASE_URL environment variable.");
+      console.error(
+        "API_BASE_URL is not set. Please configure NEXT_PUBLIC_API_BASE_URL environment variable.",
+      );
       return { error: "API endpoint not configured" };
     }
 
@@ -26,17 +28,17 @@ export const api = {
     try {
       const res = await fetch(`${API_BASE_URL}/login`, {
         method: "POST",
-        headers: { 
-            "Content-Type": "application/x-www-form-urlencoded",
-            "ngrok-skip-browser-warning": "true" 
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "ngrok-skip-browser-warning": "true",
         },
         body: formData,
       });
-      
+
       if (!res.ok) {
         const errorText = await res.text();
         let errorMessage = "Login failed";
-        
+
         if (res.status === 401) {
           errorMessage = "Invalid username or password";
         } else if (res.status === 404) {
@@ -44,28 +46,31 @@ export const api = {
         } else {
           try {
             const errorData = JSON.parse(errorText);
-            errorMessage = errorData.detail || errorData.message || errorMessage;
+            errorMessage =
+              errorData.detail || errorData.message || errorMessage;
           } catch {
             errorMessage = errorText || errorMessage;
           }
         }
-        
+
         console.error(`Login Error (${res.status}):`, errorMessage);
         return { error: errorMessage };
       }
-      
+
       const data = await res.json();
       if (!data.access_token) {
         console.error("Login response missing access_token:", data);
         return { error: "Invalid response from server" };
       }
-      
+
       localStorage.setItem("token", data.access_token);
       localStorage.setItem("user", username);
       return { success: true, user: username };
     } catch (error) {
       console.error("Login Error:", error);
-      return { error: error.message || "Network error. Please check your connection." };
+      return {
+        error: error.message || "Network error. Please check your connection.",
+      };
     }
   },
 
@@ -117,14 +122,31 @@ export const api = {
   terminate: async () => {
     try {
       const res = await fetch(`${API_BASE_URL}/terminate`, {
-        method: "POST",
+        method: "GET",
         headers: getAuthHeaders(),
       });
+
       if (!res.ok) {
         const errText = await res.text();
         throw new Error(errText || `Terminate failed: ${res.status}`);
       }
-      return await res.json().catch(() => ({}));
+
+      // 👇 IMPORTANT: get response as BLOB (PDF)
+      const blob = await res.blob();
+
+      // Create temporary download link
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "invoice.pdf"; // file name
+      document.body.appendChild(a);
+      a.click();
+
+      // Cleanup
+      a.remove();
+      window.URL.revokeObjectURL(url);
+
+      return { success: true };
     } catch (error) {
       console.error("Terminate Error:", error);
       throw error;
@@ -137,7 +159,7 @@ export const api = {
         method: "GET",
         headers: getAuthHeaders(),
       });
-      if(res.ok) {
+      if (res.ok) {
         const data = await res.json();
         return data.count;
       }
@@ -157,7 +179,7 @@ export const api = {
       if (res.ok) {
         const data = await res.json();
         // Updated to use the correct key from your backend
-        return data.youtube_url; 
+        return data.youtube_url;
       }
       return null;
     } catch (error) {
@@ -165,10 +187,10 @@ export const api = {
       return null;
     }
   },
-  
+
   logout: () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     localStorage.removeItem("truckNumber");
-  }
+  },
 };
